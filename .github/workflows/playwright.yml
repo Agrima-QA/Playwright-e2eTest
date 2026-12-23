@@ -6,16 +6,21 @@ on:
     branches: [main, master]
   schedule:
     - cron: "30 19 * * 0"
-    - cron: "30 19 * * 0"
+    - cron: "30 20 * * 0"
   workflow_dispatch:
     inputs:
       suite:
-        description: "Run specific test suite"
+        description: "Select the tag"
         type: choice
-        options: [soke, regression, all]
+        options: [smoke, regression, all]
         default: all
 jobs:
-  test:
+  smoke:
+    if: github.event.schedule == '30 19 * * *' ||
+      github.event_name == 'push' ||
+      github.event_name == 'pull_request' ||
+      (github.event_name == 'workflow_dispatch' &&
+      (inputs.suite == 'smoke' || inputs.suite == 'all'))
     timeout-minutes: 60
     runs-on: ubuntu-24.04
     steps:
@@ -23,15 +28,41 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: lts/*
+          cache: npm
       - name: Install dependencies
         run: npm ci
       - name: Install Playwright Browsers
         run: npx playwright install --with-deps
       - name: Run Playwright tests
-        run: npx playwright test
+        run: npx playwright test --grep '@smoke'
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
-          name: playwright-report
+          name: playwright-report-smoke
+          path: playwright-report/
+          retention-days: 30
+  regression:
+    if: >
+      github.event.schedule == '30 20 * * *' ||
+      (github.event_name == 'workflow_dispatch' &&
+       (inputs.suite == 'regression' || inputs.suite == 'all'))
+    timeout-minutes: 60
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Install Playwright Browsers
+        run: npx playwright install --with-deps
+      - name: Run Playwright tests
+        run: npx playwright test --grep '@regression'
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: playwright-report-regression
           path: playwright-report/
           retention-days: 30
